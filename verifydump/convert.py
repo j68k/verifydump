@@ -21,6 +21,22 @@ def convert_chd_to_normalized_redump_dump_folder(chd_path: pathlib.Path, redump_
     Convert a dump file to Redump format in the specified folder.
     """
 
+    # Systems such as the PS2 use both CDs and DVDs. Check the disc before
+    # attempting extractcd, which can abort on a DVD CHD.
+    info = subprocess.run(["chdman", "info", "--input", str(chd_path)], stdout=subprocess.PIPE, text=True, errors="replace")
+    if show_command_output:
+        print(info.stdout, end="")
+    if info.returncode != 0:
+        raise ConversionException("Failed to inspect .chd using chdman", chd_path, info.stdout)
+
+    if re.search(r"^\s*Metadata:\s*Tag='DVD '", info.stdout, re.MULTILINE):
+        iso_file_path = pathlib.Path(redump_dump_folder, chd_path.with_suffix(".iso").name)
+        logging.debug(f'Converting "{chd_path.name}" to .iso format')
+        chdman_result = subprocess.run(["chdman", "extractdvd", "--input", str(chd_path), "--output", str(iso_file_path)], stdout=None if show_command_output else subprocess.DEVNULL)
+        if chdman_result.returncode != 0:
+            raise ConversionException("Failed to convert .chd to .iso using chdman", chd_path)
+        return
+
     cue_file_path = pathlib.Path(redump_dump_folder, chd_path.stem + ".cue")
 
     if system and system.lower() in ("Sega - Dreamcast".lower(), "dc", "Arcade - Sega - Chihiro".lower(), "chihiro", "Arcade - Sega - Naomi".lower(), "naomi", "Arcade - Sega - Naomi 2".lower(), "naomi2", "Arcade - Namco - Sega - Nintendo - Triforce".lower(), "trf") and not "(Unl)".lower() in chd_path.stem.lower():
